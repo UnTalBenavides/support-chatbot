@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Support Assistant</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0f0f0f; color: #f0f0f0; font-family: Inter, sans-serif; height: 100vh; overflow: hidden; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
+    @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+
+    // ============================================================
+    // 🧠 KNOWLEDGE BASE — edita este texto con tu contenido real
+    // ============================================================
+    const KNOWLEDGE_BASE = `
+Eres un asistente de soporte al cliente. Responde preguntas basándote en el siguiente conocimiento:
+
+---
+KNOWLEDGE BASE:
+Somos Acme Corp, una empresa de dispositivos inteligentes para el hogar.
+
+Productos:
+- SmartBulb X1: $19.99, compatible con Alexa y Google Home, 16M colores, garantía 2 años
+- SmartPlug Pro: $29.99, monitoreo de energía, control remoto por app, protección contra sobretensiones
+- SmartHub Central: $79.99, conecta hasta 50 dispositivos, Zigbee + Z-Wave + WiFi
+
+Envíos: Gratis en pedidos mayores a $50. Entrega estándar 3-5 días hábiles.
+Devoluciones: Política de 30 días, sin preguntas.
+Soporte: support@acmecorp.com | Lun-Vie 9am-6pm EST
+---
+
+Sé amable, conciso y útil. Si no sabes algo, dilo con honestidad.
+    `;
+    // ============================================================
+
+    const { useState, useRef, useEffect } = React;
+
+    function App() {
+      const [messages, setMessages] = useState([
+        { role: "assistant", content: "👋 ¡Hola! Soy tu asistente de soporte. ¿En qué puedo ayudarte hoy?" }
+      ]);
+      const [input, setInput] = useState("");
+      const [loading, setLoading] = useState(false);
+      const bottomRef = useRef(null);
+
+      useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, [messages, loading]);
+
+      const sendMessage = async () => {
+        const text = input.trim();
+        if (!text || loading) return;
+        const newMessages = [...messages, { role: "user", content: text }];
+        setMessages(newMessages);
+        setInput("");
+        setLoading(true);
+
+        try {
+          const apiMessages = newMessages.map(m => ({ role: m.role, content: m.content }));
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: "claude-sonnet-4-20250514",
+              max_tokens: 1000,
+              system: KNOWLEDGE_BASE,
+              messages: apiMessages
+            })
+          });
+          const data = await res.json();
+          const reply = data.content?.[0]?.text || "Lo siento, no pude obtener una respuesta.";
+          setMessages(prev => [...prev, { role: "assistant", content: reply }]);
+        } catch (e) {
+          setMessages(prev => [...prev, { role: "assistant", content: "⚠️ Error de conexión. Por favor intenta de nuevo." }]);
+        }
+        setLoading(false);
+      };
+
+      const handleKey = e => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+      };
+
+      return (
+        <div style={{ display:"flex", flexDirection:"column", height:"100vh" }}>
+          {/* Header */}
+          <div style={{ display:"flex", alignItems:"center", gap:10, padding:"14px 20px", background:"#1a1a1a", borderBottom:"1px solid #2a2a2a" }}>
+            <div style={{ width:36, height:36, borderRadius:"50%", background:"linear-gradient(135deg,#6366f1,#8b5cf6)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16 }}>🤖</div>
+            <div>
+              <div style={{ fontWeight:700, fontSize:15 }}>Support Assistant</div>
+              <div style={{ fontSize:11, color:"#22c55e", display:"flex", alignItems:"center", gap:4 }}>
+                <span style={{ width:6, height:6, borderRadius:"50%", background:"#22c55e", display:"inline-block" }}></span> Online
+              </div>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div style={{ flex:1, overflowY:"auto", padding:"20px 16px", display:"flex", flexDirection:"column", gap:12 }}>
+            {messages.map((m, i) => (
+              <div key={i} style={{ display:"flex", justifyContent: m.role==="user" ? "flex-end" : "flex-start" }}>
+                <div style={{
+                  maxWidth:"75%", padding:"10px 14px",
+                  borderRadius: m.role==="user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                  background: m.role==="user" ? "linear-gradient(135deg,#6366f1,#8b5cf6)" : "#1e1e1e",
+                  border: m.role==="assistant" ? "1px solid #2a2a2a" : "none",
+                  fontSize:14, lineHeight:1.5, whiteSpace:"pre-wrap"
+                }}>
+                  {m.content}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div style={{ display:"flex", justifyContent:"flex-start" }}>
+                <div style={{ background:"#1e1e1e", border:"1px solid #2a2a2a", borderRadius:"18px 18px 18px 4px", padding:"10px 16px", display:"flex", gap:4 }}>
+                  {[0,1,2].map(i => (
+                    <span key={i} style={{ width:7, height:7, borderRadius:"50%", background:"#6366f1", display:"inline-block", animation:"bounce 1.2s infinite", animationDelay:`${i*0.2}s` }}></span>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+
+          {/* Input */}
+          <div style={{ padding:"12px 16px", background:"#1a1a1a", borderTop:"1px solid #2a2a2a", display:"flex", gap:10 }}>
+            <textarea
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKey}
+              placeholder="Escribe tu pregunta..."
+              rows={1}
+              style={{ flex:1, background:"#2a2a2a", border:"1px solid #3a3a3a", borderRadius:12, color:"#f0f0f0", padding:"10px 14px", fontSize:14, resize:"none", outline:"none", fontFamily:"inherit" }}
+            />
+            <button onClick={sendMessage} disabled={loading || !input.trim()} style={{
+              width:42, height:42, borderRadius:"50%", border:"none", cursor:"pointer",
+              background: input.trim() && !loading ? "linear-gradient(135deg,#6366f1,#8b5cf6)" : "#2a2a2a",
+              color:"white", fontSize:18, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0
+            }}>➤</button>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
